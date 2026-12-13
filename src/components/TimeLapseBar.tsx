@@ -16,6 +16,7 @@ interface TimeLapseBarProps {
   onClose: () => void;
   elevatedAbove3DBar: boolean;
   leftOffsetPx: number;
+  isMobile?: boolean;
 }
 
 const MONTHS_ID = [
@@ -53,6 +54,7 @@ export const TimeLapseBar: React.FC<TimeLapseBarProps> = ({
   onClose,
   elevatedAbove3DBar,
   leftOffsetPx,
+  isMobile = false,
 }) => {
   if (dates.length === 0) return null;
 
@@ -68,10 +70,16 @@ export const TimeLapseBar: React.FC<TimeLapseBarProps> = ({
 
   return (
     <div
-      className={`absolute z-20 w-[354px] max-w-[calc(100vw-32px)] bg-white/96 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_4px_20px_rgba(0,0,0,0.09)] px-3 py-2.5 select-none transition-all ${
-        elevatedAbove3DBar ? 'bottom-20' : 'bottom-7'
+      className={`absolute z-20 bg-white/96 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_4px_20px_rgba(0,0,0,0.09)] px-3 py-2 select-none transition-all ${
+        isMobile
+          ? elevatedAbove3DBar
+            ? 'left-2.5 right-2.5 bottom-20'
+            : 'left-2.5 right-2.5 bottom-7'
+          : elevatedAbove3DBar
+          ? 'w-[354px] bottom-20'
+          : 'w-[354px] bottom-7'
       }`}
-      style={{ left: leftOffsetPx }}
+      style={isMobile ? undefined : { left: leftOffsetPx }}
     >
       {/* Top Row: Play Controls + Active Date + Daily Avg */}
       <div className="flex items-center justify-between gap-2 mb-2">

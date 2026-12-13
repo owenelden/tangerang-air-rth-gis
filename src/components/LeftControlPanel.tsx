@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, RefreshCw, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, RefreshCw, RotateCcw, X } from 'lucide-react';
 import type { BasemapMode, McdaWeights, TemporalMode } from '../types/gis';
 
 interface LeftControlPanelProps {
@@ -22,6 +22,8 @@ interface LeftControlPanelProps {
   onSyncLive: () => void;
   isSyncing: boolean;
   lastSyncedAt: string | null;
+  isMobile?: boolean;
+  onClose?: () => void;
 }
 
 const DEFAULT_WEIGHTS: McdaWeights = { pm25: 40, no2: 25, rthDeficit: 35 };
@@ -46,6 +48,8 @@ export const LeftControlPanel: React.FC<LeftControlPanelProps> = ({
   onSyncLive,
   isSyncing,
   lastSyncedAt,
+  isMobile = false,
+  onClose,
 }) => {
   const [mcdaOpen, setMcdaOpen] = useState(false);
   const weightSum = weights.pm25 + weights.no2 + weights.rthDeficit || 1;
@@ -54,12 +58,28 @@ export const LeftControlPanel: React.FC<LeftControlPanelProps> = ({
   const pctRth = Math.round((weights.rthDeficit / weightSum) * 100);
 
   return (
-    <aside className="w-[252px] max-h-[calc(100vh-148px)] bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_12px_rgba(0,0,0,0.06)] flex flex-col overflow-hidden select-none">
+    <aside
+      className={`${
+        isMobile ? 'w-full max-h-[62vh]' : 'w-[252px] max-h-[calc(100vh-148px)]'
+      } bg-white/96 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_4px_20px_rgba(0,0,0,0.1)] flex flex-col overflow-hidden select-none`}
+    >
       <div className="px-3.5 py-2.5 border-b border-zinc-200 flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
           Layer & Parameter
         </span>
-        <span className="text-[10px] font-mono text-zinc-400">EPSG:4326</span>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-mono text-zinc-400">EPSG:4326</span>
+          {isMobile && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup panel layer"
+              className="p-1 -mr-1 rounded text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="overflow-y-auto divide-y divide-zinc-200/80">

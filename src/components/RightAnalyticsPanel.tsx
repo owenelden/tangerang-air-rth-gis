@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -29,6 +30,8 @@ interface RightAnalyticsPanelProps {
   onSelectKec: (kec: KecamatanFeature) => void;
   temporalMode: TemporalMode;
   activeDateLabel?: string | null;
+  isMobile?: boolean;
+  onClose?: () => void;
 }
 
 type TabKey = 'overview' | 'detail' | 'charts';
@@ -40,6 +43,8 @@ export const RightAnalyticsPanel: React.FC<RightAnalyticsPanelProps> = ({
   onSelectKec,
   temporalMode,
   activeDateLabel,
+  isMobile = false,
+  onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [cityFilter, setCityFilter] = useState<'all' | 'Kota Tangerang' | 'Tangerang Selatan'>(
@@ -138,9 +143,13 @@ export const RightAnalyticsPanel: React.FC<RightAnalyticsPanelProps> = ({
   );
 
   return (
-    <aside className="w-[320px] xl:w-[344px] max-h-[calc(100vh-88px)] bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_12px_rgba(0,0,0,0.06)] flex flex-col overflow-hidden">
+    <aside
+      className={`${
+        isMobile ? 'w-full max-h-[64vh]' : 'w-[320px] xl:w-[344px] max-h-[calc(100vh-88px)]'
+      } bg-white/96 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_4px_20px_rgba(0,0,0,0.1)] flex flex-col overflow-hidden`}
+    >
       {/* Clean Underline Tabs */}
-      <div className="flex border-b border-zinc-200 px-2 pt-1 bg-zinc-50/70">
+      <div className="flex items-center border-b border-zinc-200 px-2 pt-1 bg-zinc-50/70">
         {(
           [
             { key: 'overview', label: 'Ringkasan' },
@@ -160,6 +169,16 @@ export const RightAnalyticsPanel: React.FC<RightAnalyticsPanelProps> = ({
             {t.label}
           </button>
         ))}
+        {isMobile && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup panel analisis"
+            className="p-1.5 ml-1 mb-0.5 rounded text-zinc-500 hover:text-zinc-950 hover:bg-zinc-200/60"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Tab Body */}

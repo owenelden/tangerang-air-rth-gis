@@ -43,10 +43,13 @@ interface MapViewportProps {
   leftOpen: boolean;
   rightOpen: boolean;
   globalBounds: GlobalTrendBounds;
+  isMobile: boolean;
 }
 
 const DEFAULT_CENTER: [number, number] = [106.688, -6.228];
 const DEFAULT_ZOOM = 10.95;
+const MOBILE_CENTER: [number, number] = [106.665, -6.228];
+const MOBILE_ZOOM = 10.3;
 
 function getBasemapTiles(mode: BasemapMode): string[] {
   if (mode === 'satellite') {
@@ -132,6 +135,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   leftOpen,
   rightOpen,
   globalBounds,
+  isMobile,
 }) => {
   const leftContainerRef = useRef<HTMLDivElement | null>(null);
   const rightContainerRef = useRef<HTMLDivElement | null>(null);
@@ -454,11 +458,12 @@ export const MapViewport: React.FC<MapViewportProps> = ({
 
   useEffect(() => {
     if (!leftContainerRef.current) return;
+    const mobileInit = window.innerWidth < 768;
     const map = new maplibregl.Map({
       container: leftContainerRef.current,
       style: buildBaseStyle(basemap),
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
+      center: mobileInit ? MOBILE_CENTER : DEFAULT_CENTER,
+      zoom: mobileInit ? MOBILE_ZOOM : DEFAULT_ZOOM,
       pitch: 0,
       bearing: 0,
       maxPitch: 80,
@@ -475,8 +480,10 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     map.on('mousedown', () => setAutoOrbit(false));
     map.on('touchstart', () => setAutoOrbit(false));
 
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-left');
-    map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
+    if (!mobileInit) {
+      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-left');
+      map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
+    }
 
     map.on('load', () => {
       setupGisLayers(map, 'main');
@@ -792,13 +799,13 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     const map = mapLeftRef.current;
     if (!map) return;
     map.flyTo({
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      pitch: is3D && !splitMode ? 52 : 0,
-      bearing: is3D && !splitMode ? -14 : 0,
+      center: isMobile ? MOBILE_CENTER : DEFAULT_CENTER,
+      zoom: isMobile ? MOBILE_ZOOM : DEFAULT_ZOOM,
+      pitch: is3D && !splitMode ? 56 : 0,
+      bearing: is3D && !splitMode ? -18 : 0,
       duration: 750,
     });
-  }, [resetSignal]);
+  }, [resetSignal, isMobile]);
 
   useEffect(() => {
     const fc: GeoJSON.FeatureCollection = inspection
@@ -935,22 +942,28 @@ export const MapViewport: React.FC<MapViewportProps> = ({
           </button>
 
           <div
-            className="absolute top-15 z-10 bg-white/95 border border-zinc-200 px-2.5 py-1 rounded-md shadow-sm text-[11px] font-medium text-zinc-800 pointer-events-none whitespace-nowrap"
-            style={{ left: leftOpen ? 276 : 16 }}
+            className={`absolute z-10 bg-white/95 border border-zinc-200 px-2.5 py-1 rounded-md shadow-sm text-[11px] font-medium text-zinc-800 pointer-events-none whitespace-nowrap ${
+              isMobile ? 'top-[104px] left-2.5 max-w-[46%] truncate' : 'top-15'
+            }`}
+            style={isMobile ? undefined : { left: leftOpen ? 276 : 16 }}
           >
-            Kiri: Polusi {metric === 'no2' ? 'NO₂' : 'PM2.5'} (IDW)
+            {isMobile
+              ? `Kiri: ${metric === 'no2' ? 'NO₂' : 'PM2.5'}`
+              : `Kiri: Polusi ${metric === 'no2' ? 'NO₂' : 'PM2.5'} (IDW)`}
           </div>
           <div
-            className="absolute top-15 z-10 bg-white/95 border border-zinc-200 px-2.5 py-1 rounded-md shadow-sm text-[11px] font-medium text-zinc-800 pointer-events-none whitespace-nowrap"
-            style={{ right: rightOpen ? 364 : 16 }}
+            className={`absolute z-10 bg-white/95 border border-zinc-200 px-2.5 py-1 rounded-md shadow-sm text-[11px] font-medium text-zinc-800 pointer-events-none whitespace-nowrap ${
+              isMobile ? 'top-[104px] right-2.5 max-w-[46%] truncate' : 'top-15'
+            }`}
+            style={isMobile ? undefined : { right: rightOpen ? 364 : 16 }}
           >
-            Kanan: Sebaran & Rasio RTH (%)
+            {isMobile ? 'Kanan: RTH (%)' : 'Kanan: Sebaran & Rasio RTH (%)'}
           </div>
         </>
       )}
 
-      {/* Crisp Paper-White Hover Tooltip */}
-      {hoveredInfo && !inspectToolActive && (
+      {/* Crisp Paper-White Hover Tooltip (desktop pointer only) */}
+      {hoveredInfo && !inspectToolActive && !isMobile && (
         <div
           className="absolute z-30 pointer-events-none bg-white/96 border border-zinc-200 rounded-lg px-3 py-2 shadow-lg text-xs min-w-[178px]"
           style={{
@@ -983,7 +996,13 @@ export const MapViewport: React.FC<MapViewportProps> = ({
 
       {/* Proximity Inspection Floating Sheet */}
       {inspection && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 bg-white/96 border border-zinc-200 rounded-lg p-3.5 shadow-lg w-[312px] text-xs">
+        <div
+          className={`absolute z-30 bg-white/96 border border-zinc-200 rounded-lg p-3.5 shadow-lg text-xs ${
+            isMobile
+              ? 'top-[104px] left-2.5 right-2.5'
+              : 'top-16 left-1/2 -translate-x-1/2 w-[312px]'
+          }`}
+        >
           <div className="flex items-start justify-between gap-2 pb-2 border-b border-zinc-100">
             <div>
               <div className="text-[11px] font-semibold text-zinc-950">Inspeksi Titik Spasial</div>
@@ -1035,10 +1054,12 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       )}
 
       {/* 3D Interactive Camera Orbit & Globe Bar (visible in 3D mode) */}
-      {is3D && !splitMode && (
+      {is3D && !splitMode && (!isMobile || (!leftOpen && !rightOpen)) && (
         <div
-          className="absolute bottom-7 z-20 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_12px_rgba(0,0,0,0.08)] px-2.5 py-1.5 flex items-center gap-2 text-xs select-none transition-all"
-          style={{ left: leftOpen ? 276 : 56 }}
+          className={`absolute bottom-7 z-20 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_12px_rgba(0,0,0,0.08)] px-2.5 py-1.5 flex items-center gap-2 text-xs select-none transition-all ${
+            isMobile ? 'left-2.5 right-2.5 justify-between' : ''
+          }`}
+          style={isMobile ? undefined : { left: leftOpen ? 276 : 56 }}
         >
           <div className="flex items-center gap-0.5">
             <button
@@ -1052,7 +1073,11 @@ export const MapViewport: React.FC<MapViewportProps> = ({
             <button
               type="button"
               onClick={() => setAutoOrbit((v) => !v)}
-              title={autoOrbit ? 'Hentikan rotasi otomatis' : 'Putar kamera 360° otomatis (klik kanan / Ctrl + drag untuk putar manual)'}
+              title={
+                autoOrbit
+                  ? 'Hentikan rotasi otomatis'
+                  : 'Putar kamera 360° otomatis (klik kanan / Ctrl + drag untuk putar manual)'
+              }
               className={`h-7 px-2 rounded-md text-[11px] font-medium flex items-center gap-1 transition-colors ${
                 autoOrbit
                   ? 'bg-zinc-900 text-white'
@@ -1075,14 +1100,14 @@ export const MapViewport: React.FC<MapViewportProps> = ({
           <span className="h-4 w-px bg-zinc-200" />
 
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-zinc-500">Tilt</span>
+            {!isMobile && <span className="text-[10px] text-zinc-500">Tilt</span>}
             <input
               type="range"
               min={0}
               max={78}
               value={pitchDeg}
               onChange={(e) => handlePitchSlider(Number(e.target.value))}
-              className="w-16"
+              className={isMobile ? 'w-14' : 'w-16'}
             />
             <span className="text-[10px] font-mono text-zinc-600 w-6">{pitchDeg}°</span>
           </div>
@@ -1105,30 +1130,34 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         </div>
       )}
 
-      {/* Compact Cartographic Legend (positioned cleanly away from sidebars & controls) */}
-      <div
-        className="absolute bottom-7 z-10 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg px-3 py-2 shadow-[0_2px_10px_rgba(0,0,0,0.06)] w-[204px] transition-all"
-        style={{ right: rightOpen ? 360 : 16 }}
-      >
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <span className="text-[11px] font-medium text-zinc-800">{legendStats.title}</span>
-          {is3D && !splitMode && (
-            <span className="text-[9px] font-mono text-zinc-500 uppercase">3D</span>
+      {/* Compact Cartographic Legend (auto-hidden on mobile when drawers/bars occupy bottom edge) */}
+      {(!isMobile || (!leftOpen && !rightOpen && !is3D && temporalMode !== 'timelapse')) && (
+        <div
+          className={`absolute bottom-7 z-10 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg px-3 py-2 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-all ${
+            isMobile ? 'left-2.5 w-[188px]' : 'w-[204px]'
+          }`}
+          style={isMobile ? undefined : { right: rightOpen ? 360 : 16 }}
+        >
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[11px] font-medium text-zinc-800 truncate">{legendStats.title}</span>
+            {is3D && !splitMode && (
+              <span className="text-[9px] font-mono text-zinc-500 uppercase">3D</span>
+            )}
+          </div>
+          <div className="h-2 w-full rounded-sm" style={{ background: legendStats.gradient }} />
+          <div className="flex justify-between text-[10px] font-mono text-zinc-500 mt-1">
+            <span>{legendStats.min}</span>
+            <span>{legendStats.mid}</span>
+            <span>{legendStats.max}</span>
+          </div>
+          {showRthLayer && (
+            <div className="mt-1.5 pt-1.5 border-t border-zinc-100 flex items-center gap-2 text-[10px] text-zinc-600">
+              <span className="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 inline-block shrink-0" />
+              Poligon RTH OSM
+            </div>
           )}
         </div>
-        <div className="h-2 w-full rounded-sm" style={{ background: legendStats.gradient }} />
-        <div className="flex justify-between text-[10px] font-mono text-zinc-500 mt-1">
-          <span>{legendStats.min}</span>
-          <span>{legendStats.mid}</span>
-          <span>{legendStats.max}</span>
-        </div>
-        {showRthLayer && (
-          <div className="mt-1.5 pt-1.5 border-t border-zinc-100 flex items-center gap-2 text-[10px] text-zinc-600">
-            <span className="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 inline-block shrink-0" />
-            Poligon RTH OpenStreetMap
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 };

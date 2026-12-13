@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Clock,
   Crosshair,
+  Info,
   Layers,
   PanelRight,
   RotateCcw,
@@ -35,6 +36,11 @@ export function App() {
   const [summary, setSummary] = useState<AnalysisSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // Responsive viewport detection (mobile < 768px starts with clean full-bleed map)
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
   // GIS Map & Analysis State
   const [metric, setMetric] = useState<MetricKey>('priority');
   const [is3D, setIs3D] = useState(false);
@@ -54,14 +60,49 @@ export function App() {
   const [isPlayingTimelapse, setIsPlayingTimelapse] = useState(false);
   const [timelapseSpeedMs, setTimelapseSpeedMs] = useState(850);
 
-  // Floating Chrome State
+  // Floating Chrome State (closed by default on phones so map is 100% visible)
   const [selectedKecId, setSelectedKecId] = useState<string | null>(null);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : false
+  );
   const [methodologyOpen, setMethodologyOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
+
+  useEffect(() => {
+    const onResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile((prev) => {
+        if (prev !== mobile && mobile) {
+          setLeftOpen(false);
+          setRightOpen(false);
+        }
+        return mobile;
+      });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const toggleLeft = () => {
+    setLeftOpen((v) => {
+      const next = !v;
+      if (isMobile && next) setRightOpen(false);
+      return next;
+    });
+  };
+
+  const toggleRight = () => {
+    setRightOpen((v) => {
+      const next = !v;
+      if (isMobile && next) setLeftOpen(false);
+      return next;
+    });
+  };
 
   useEffect(() => {
     async function loadDatasets() {
@@ -87,17 +128,12 @@ export function App() {
         setRthPoints(ptJson);
         setSummary(sumJson);
 
-        // Silently refresh rolling 14-day & live air quality from Open-Meteo on startup
-        // so presentations on any future date (e.g. 23 Des) always include that day's real data,
-        // while keeping the bundled GeoJSON snapshot as an instant offline fallback.
         fetchLiveAirQuality(kecJson)
           .then(({ updated, syncedAt }) => {
             setRawKecData(updated);
             setLastSyncedAt(syncedAt);
           })
-          .catch(() => {
-            // Keep bundled snapshot quietly if offline
-          });
+          .catch(() => {});
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : 'Error loading spatial datasets');
       }
@@ -120,7 +156,6 @@ export function App() {
     return computeGlobalTrendBounds(rawKecData);
   }, [rawKecData]);
 
-  // Playback timer loop for Time-Lapse
   useEffect(() => {
     if (temporalMode !== 'timelapse' || !isPlayingTimelapse || globalBounds.dates.length === 0) {
       return;
@@ -140,6 +175,10 @@ export function App() {
       if (metric === 'rth_ratio') setMetric('pm25');
       setTimelapseIndex(0);
       setIsPlayingTimelapse(true);
+      if (isMobile) {
+        setLeftOpen(false);
+        setRightOpen(false);
+      }
     }
   };
 
@@ -148,6 +187,10 @@ export function App() {
     if (m === 'timelapse') {
       if (metric === 'rth_ratio') setMetric('pm25');
       setIsPlayingTimelapse(true);
+      if (isMobile) {
+        setLeftOpen(false);
+        setRightOpen(false);
+      }
     } else {
       setIsPlayingTimelapse(false);
     }
@@ -187,7 +230,7 @@ export function App() {
 
   if (loadError) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-zinc-50 text-zinc-900 p-6">
+      <div className="h-[100dvh] w-screen flex items-center justify-center bg-zinc-50 text-zinc-900 p-6">
         <div className="max-w-sm text-center space-y-1.5">
           <div className="text-sm font-semibold">Gagal Memuat Dataset GIS</div>
           <p className="text-xs text-zinc-500">{loadError}</p>
@@ -198,7 +241,7 @@ export function App() {
 
   if (!computedKecData || !rthData || !rthPoints || !summary) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-zinc-50 text-zinc-700 gap-1">
+      <div className="h-[100dvh] w-screen flex flex-col items-center justify-center bg-zinc-50 text-zinc-700 gap-1">
         <div className="text-xs font-medium">Memuat data spasial Tangerang Raya...</div>
         <div className="text-[11px] font-mono text-zinc-400">
           20 Kecamatan · Poligon RTH OSM · Copernicus CAMS
@@ -208,7 +251,7 @@ export function App() {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-zinc-200 text-zinc-900">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-zinc-200 text-zinc-900">
       {/* Full-Bleed Map Canvas */}
       <MapViewport
         kecData={computedKecData}
@@ -229,169 +272,324 @@ export function App() {
         selectedKec={selectedKec}
         onSelectKec={(kec) => {
           setSelectedKecId(kec.properties.id);
+          if (isMobile) setLeftOpen(false);
           setRightOpen(true);
         }}
         resetSignal={resetSignal}
         leftOpen={leftOpen}
         rightOpen={rightOpen}
         globalBounds={globalBounds}
+        isMobile={isMobile}
       />
 
-      {/* Top-Left Floating Command Bar */}
-      <header className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
-        <div className="pointer-events-auto h-9 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] px-3 flex items-center gap-2.5">
-          <button
-            onClick={() => setLeftOpen((v) => !v)}
-            title={leftOpen ? 'Tutup panel layer' : 'Buka panel layer'}
-            className={`p-1 -ml-1 rounded transition-colors ${
-              leftOpen ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-500 hover:text-zinc-900'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-          </button>
-          <div className="flex items-baseline gap-1.5">
-            <h1 className="text-xs font-semibold tracking-tight text-zinc-950">
-              Tangerang EcoAir
-            </h1>
-            <span className="text-[10px] font-mono text-zinc-400">GIS</span>
+      {/* Responsive Top Navigation */}
+      {isMobile ? (
+        <header className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
+          {/* Mobile Row 1: Brand + Quick Action Icons */}
+          <div className="pointer-events-auto h-10 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] px-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                onClick={toggleLeft}
+                aria-label="Toggle layer"
+                className={`p-1.5 rounded-md transition-colors ${
+                  leftOpen ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+              </button>
+              <div className="flex items-baseline gap-1 min-w-0">
+                <h1 className="text-xs font-semibold tracking-tight text-zinc-950 truncate">
+                  Tangerang EcoAir
+                </h1>
+                <span className="text-[10px] font-mono text-zinc-400">GIS</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={() => {
+                  setInspectToolActive((v) => !v);
+                  setLeftOpen(false);
+                  setRightOpen(false);
+                }}
+                aria-label="Inspeksi titik"
+                className={`p-1.5 rounded-md transition-colors ${
+                  inspectToolActive ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setResetSignal((n) => n + 1)}
+                aria-label="Reset kamera"
+                className="p-1.5 rounded-md text-zinc-600 hover:bg-zinc-100"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setMethodologyOpen(true)}
+                aria-label="Metodologi"
+                className="p-1.5 rounded-md text-zinc-600 hover:bg-zinc-100"
+              >
+                <Info className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={toggleRight}
+                aria-label="Toggle panel analisis"
+                className={`p-1.5 rounded-md transition-colors ${
+                  rightOpen ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <PanelRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-          <span className="h-3.5 w-px bg-zinc-200 hidden sm:inline-block" />
-          <span className="text-[11px] text-zinc-500 hidden xl:inline">
-            Kota Tangerang & Tangsel
-          </span>
-        </div>
 
-        {/* View Mode Switcher: 2D / 3D / Split */}
-        <div className="pointer-events-auto h-9 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] p-1 flex items-center gap-0.5">
-          {(
-            [
-              {
-                id: '2d',
-                label: '2D',
-                active: !splitMode && !is3D,
-                onClick: () => {
-                  setSplitMode(false);
-                  setIs3D(false);
-                },
-              },
-              {
-                id: '3d',
-                label: '3D',
-                active: !splitMode && is3D,
-                onClick: () => {
-                  setSplitMode(false);
-                  setIs3D(true);
-                },
-              },
-              {
-                id: 'split',
-                label: 'Split',
-                active: splitMode,
-                onClick: () => setSplitMode((v) => !v),
-              },
-            ] as const
-          ).map((mode) => (
+          {/* Mobile Row 2: Clean Compact Single-Row Mode & Variable Bar (fits 360px+) */}
+          <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            <div className="h-8 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-xs p-0.5 flex items-center gap-0.5 shrink-0">
+              {(
+                [
+                  {
+                    id: '2d',
+                    label: '2D',
+                    active: !splitMode && !is3D,
+                    onClick: () => {
+                      setSplitMode(false);
+                      setIs3D(false);
+                    },
+                  },
+                  {
+                    id: '3d',
+                    label: '3D',
+                    active: !splitMode && is3D,
+                    onClick: () => {
+                      setSplitMode(false);
+                      setIs3D(true);
+                      setLeftOpen(false);
+                      setRightOpen(false);
+                    },
+                  },
+                  {
+                    id: 'split',
+                    label: 'Split',
+                    active: splitMode,
+                    onClick: () => {
+                      setSplitMode((v) => !v);
+                      setLeftOpen(false);
+                      setRightOpen(false);
+                    },
+                  },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  onClick={mode.onClick}
+                  className={`h-6.5 px-2 rounded-md text-[10.5px] font-medium transition-colors ${
+                    mode.active ? 'bg-zinc-900 text-white' : 'text-zinc-600'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-8 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-xs p-0.5 flex items-center gap-0.5 shrink-0">
+              {(
+                [
+                  { key: 'priority', label: 'Prioritas' },
+                  { key: 'pm25', label: 'PM2.5' },
+                  { key: 'no2', label: 'NO₂' },
+                  { key: 'rth_ratio', label: 'RTH' },
+                ] as Array<{ key: MetricKey; label: string }>
+              ).map((item) => (
+                <button
+                  key={item.key}
+                  onClick={() => setMetric(item.key)}
+                  className={`h-6.5 px-1.5 rounded-md text-[10.5px] font-medium transition-colors ${
+                    metric === item.key ? 'bg-zinc-900 text-white' : 'text-zinc-600'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
             <button
-              key={mode.id}
-              onClick={mode.onClick}
-              className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors ${
-                mode.active
-                  ? 'bg-zinc-900 text-white'
-                  : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+              onClick={handleToggleTimelapse}
+              className={`h-8 px-2 rounded-lg border text-[10.5px] font-medium shadow-xs flex items-center gap-1 shrink-0 transition-colors ${
+                temporalMode === 'timelapse'
+                  ? 'bg-zinc-900 border-zinc-900 text-white'
+                  : 'bg-white/95 border-zinc-200/90 text-zinc-700'
               }`}
             >
-              {mode.label}
+              <Clock className="w-3 h-3" />
+              <span>14h</span>
             </button>
-          ))}
-        </div>
+          </div>
+        </header>
+      ) : (
+        <>
+          {/* Desktop Top-Left Floating Command Bar */}
+          <header className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
+            <div className="pointer-events-auto h-9 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] px-3 flex items-center gap-2.5">
+              <button
+                onClick={toggleLeft}
+                title={leftOpen ? 'Tutup panel layer' : 'Buka panel layer'}
+                className={`p-1 -ml-1 rounded transition-colors ${
+                  leftOpen ? 'bg-zinc-100 text-zinc-950' : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+              </button>
+              <div className="flex items-baseline gap-1.5">
+                <h1 className="text-xs font-semibold tracking-tight text-zinc-950">
+                  Tangerang EcoAir
+                </h1>
+                <span className="text-[10px] font-mono text-zinc-400">GIS</span>
+              </div>
+              <span className="h-3.5 w-px bg-zinc-200 hidden sm:inline-block" />
+              <span className="text-[11px] text-zinc-500 hidden xl:inline">
+                Kota Tangerang & Tangsel
+              </span>
+            </div>
 
-        {/* Variable Switcher */}
-        <div className="pointer-events-auto h-9 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] p-1 flex items-center gap-0.5">
-          {(
-            [
-              { key: 'priority', label: 'Prioritas' },
-              { key: 'pm25', label: 'PM2.5' },
-              { key: 'no2', label: 'NO₂' },
-              { key: 'rth_ratio', label: 'RTH' },
-            ] as Array<{ key: MetricKey; label: string }>
-          ).map((item) => (
+            <div className="pointer-events-auto h-9 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] p-1 flex items-center gap-0.5">
+              {(
+                [
+                  {
+                    id: '2d',
+                    label: '2D',
+                    active: !splitMode && !is3D,
+                    onClick: () => {
+                      setSplitMode(false);
+                      setIs3D(false);
+                    },
+                  },
+                  {
+                    id: '3d',
+                    label: '3D',
+                    active: !splitMode && is3D,
+                    onClick: () => {
+                      setSplitMode(false);
+                      setIs3D(true);
+                    },
+                  },
+                  {
+                    id: 'split',
+                    label: 'Split',
+                    active: splitMode,
+                    onClick: () => setSplitMode((v) => !v),
+                  },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  onClick={mode.onClick}
+                  className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors ${
+                    mode.active
+                      ? 'bg-zinc-900 text-white'
+                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="pointer-events-auto h-9 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg shadow-[0_2px_10px_rgba(0,0,0,0.06)] p-1 flex items-center gap-0.5">
+              {(
+                [
+                  { key: 'priority', label: 'Prioritas' },
+                  { key: 'pm25', label: 'PM2.5' },
+                  { key: 'no2', label: 'NO₂' },
+                  { key: 'rth_ratio', label: 'RTH' },
+                ] as Array<{ key: MetricKey; label: string }>
+              ).map((item) => (
+                <button
+                  key={item.key}
+                  onClick={() => setMetric(item.key)}
+                  className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors ${
+                    metric === item.key
+                      ? 'bg-zinc-900 text-white'
+                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
             <button
-              key={item.key}
-              onClick={() => setMetric(item.key)}
-              className={`h-7 px-2.5 rounded-md text-xs font-medium transition-colors ${
-                metric === item.key
-                  ? 'bg-zinc-900 text-white'
-                  : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+              onClick={handleToggleTimelapse}
+              title="Putar animasi dinamika polusi 14 hari terakhir"
+              className={`pointer-events-auto h-9 px-2.5 rounded-lg border text-xs font-medium shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center gap-1.5 transition-colors ${
+                temporalMode === 'timelapse'
+                  ? 'bg-zinc-900 border-zinc-900 text-white'
+                  : 'bg-white/95 backdrop-blur-md border-zinc-200/90 text-zinc-700 hover:text-zinc-950'
               }`}
             >
-              {item.label}
+              <Clock className="w-3.5 h-3.5" />
+              <span>Time-Lapse</span>
             </button>
-          ))}
-        </div>
+          </header>
 
-        {/* 1-Click 14-Day Time-Lapse Trigger */}
-        <button
-          onClick={handleToggleTimelapse}
-          title="Putar animasi dinamika polusi 14 hari terakhir"
-          className={`pointer-events-auto h-9 px-2.5 rounded-lg border text-xs font-medium shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center gap-1.5 transition-colors ${
-            temporalMode === 'timelapse'
-              ? 'bg-zinc-900 border-zinc-900 text-white'
-              : 'bg-white/95 backdrop-blur-md border-zinc-200/90 text-zinc-700 hover:text-zinc-950'
-          }`}
-        >
-          <Clock className="w-3.5 h-3.5" />
-          <span>Time-Lapse</span>
-        </button>
-      </header>
+          {/* Desktop Top-Right Floating Tools */}
+          <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+            <button
+              onClick={() => setInspectToolActive((v) => !v)}
+              title="Klik titik di peta untuk menghitung IDW lokal dan jarak ke RTH terdekat"
+              className={`h-9 px-2.5 rounded-lg border text-xs font-medium shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center gap-1.5 transition-colors ${
+                inspectToolActive
+                  ? 'bg-zinc-900 border-zinc-900 text-white'
+                  : 'bg-white/95 backdrop-blur-md border-zinc-200/90 text-zinc-700 hover:text-zinc-950'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">
+                {inspectToolActive ? 'Klik Peta' : 'Inspeksi Titik'}
+              </span>
+            </button>
 
-      {/* Top-Right Floating Tools */}
-      <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
-        <button
-          onClick={() => setInspectToolActive((v) => !v)}
-          title="Klik titik di peta untuk menghitung IDW lokal dan jarak ke RTH terdekat"
-          className={`h-9 px-2.5 rounded-lg border text-xs font-medium shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center gap-1.5 transition-colors ${
-            inspectToolActive
-              ? 'bg-zinc-900 border-zinc-900 text-white'
-              : 'bg-white/95 backdrop-blur-md border-zinc-200/90 text-zinc-700 hover:text-zinc-950'
-          }`}
-        >
-          <Crosshair className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">
-            {inspectToolActive ? 'Klik Peta' : 'Inspeksi Titik'}
-          </span>
-        </button>
+            <button
+              onClick={() => setResetSignal((n) => n + 1)}
+              title="Reset tampilan kamera"
+              className="h-9 w-9 rounded-lg bg-white/95 backdrop-blur-md border border-zinc-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center justify-center text-zinc-600 hover:text-zinc-950 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
 
-        <button
-          onClick={() => setResetSignal((n) => n + 1)}
-          title="Reset tampilan kamera"
-          className="h-9 w-9 rounded-lg bg-white/95 backdrop-blur-md border border-zinc-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center justify-center text-zinc-600 hover:text-zinc-950 transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-        </button>
+            <button
+              onClick={() => setMethodologyOpen(true)}
+              className="h-9 px-3 rounded-lg bg-white/95 backdrop-blur-md border border-zinc-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.06)] text-xs font-medium text-zinc-700 hover:text-zinc-950 transition-colors"
+            >
+              Metodologi
+            </button>
 
-        <button
-          onClick={() => setMethodologyOpen(true)}
-          className="h-9 px-3 rounded-lg bg-white/95 backdrop-blur-md border border-zinc-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.06)] text-xs font-medium text-zinc-700 hover:text-zinc-950 transition-colors"
-        >
-          Metodologi
-        </button>
+            <button
+              onClick={toggleRight}
+              title={rightOpen ? 'Sembunyikan panel analisis' : 'Tampilkan panel analisis'}
+              className={`h-9 w-9 rounded-lg border shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center justify-center transition-colors ${
+                rightOpen
+                  ? 'bg-zinc-900 border-zinc-900 text-white'
+                  : 'bg-white/95 backdrop-blur-md border-zinc-200/90 text-zinc-600 hover:text-zinc-950'
+              }`}
+            >
+              <PanelRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </>
+      )}
 
-        <button
-          onClick={() => setRightOpen((v) => !v)}
-          title={rightOpen ? 'Sembunyikan panel analisis' : 'Tampilkan panel analisis'}
-          className={`h-9 w-9 rounded-lg border shadow-[0_2px_10px_rgba(0,0,0,0.06)] flex items-center justify-center transition-colors ${
-            rightOpen
-              ? 'bg-zinc-900 border-zinc-900 text-white'
-              : 'bg-white/95 backdrop-blur-md border-zinc-200/90 text-zinc-600 hover:text-zinc-950'
-          }`}
-        >
-          <PanelRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Left Floating Layer Sheet */}
+      {/* Left Floating Layer Sheet (Desktop left, Mobile bottom sheet) */}
       {leftOpen && (
-        <div className="absolute top-15 left-3 z-20">
+        <div
+          className={
+            isMobile
+              ? 'absolute bottom-2.5 left-2.5 right-2.5 z-30'
+              : 'absolute top-15 left-3 z-20'
+          }
+        >
           <LeftControlPanel
             temporalMode={temporalMode}
             setTemporalMode={handleSetTemporalMode}
@@ -412,13 +610,21 @@ export function App() {
             onSyncLive={handleSyncLive}
             isSyncing={isSyncing}
             lastSyncedAt={lastSyncedAt}
+            isMobile={isMobile}
+            onClose={() => setLeftOpen(false)}
           />
         </div>
       )}
 
-      {/* Right Floating Inspector Sheet */}
+      {/* Right Floating Inspector Sheet (Desktop right, Mobile bottom sheet) */}
       {rightOpen && (
-        <div className="absolute top-15 right-3 z-20">
+        <div
+          className={
+            isMobile
+              ? 'absolute bottom-2.5 left-2.5 right-2.5 z-30'
+              : 'absolute top-15 right-3 z-20'
+          }
+        >
           <RightAnalyticsPanel
             kecData={computedKecData}
             summary={summary}
@@ -426,12 +632,14 @@ export function App() {
             onSelectKec={(kec) => setSelectedKecId(kec.properties.id)}
             temporalMode={temporalMode}
             activeDateLabel={activeDateLabel}
+            isMobile={isMobile}
+            onClose={() => setRightOpen(false)}
           />
         </div>
       )}
 
       {/* 14-Day Interactive Time-Lapse Playback Bar */}
-      {temporalMode === 'timelapse' && (
+      {temporalMode === 'timelapse' && (!isMobile || (!leftOpen && !rightOpen)) && (
         <TimeLapseBar
           dates={globalBounds.dates}
           dailyAvgPm25={globalBounds.dailyAvgPm25}
@@ -449,6 +657,7 @@ export function App() {
           }}
           elevatedAbove3DBar={is3D && !splitMode}
           leftOffsetPx={leftOpen ? 276 : 56}
+          isMobile={isMobile}
         />
       )}
 

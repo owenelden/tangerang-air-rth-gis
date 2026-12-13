@@ -1,6 +1,8 @@
 node_modules/
 dist/
 data/raw/
+slides/
+*.pptx
 tsconfig.tsbuildinfo
 .DS_Store
 *.log

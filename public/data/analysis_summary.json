@@ -1,0 +1,123 @@
+{
+  "generated_at": "2026-12-09T03:33:36.080Z",
+  "study_area": "Kota Tangerang & Kota Tangerang Selatan",
+  "kecamatan_count": 20,
+  "rth_polygon_count": 1277,
+  "bbox": [
+    106.55147,
+    -6.36226,
+    106.78,
+    -6.09727
+  ],
+  "totals": {
+    "total_area_km2": 344.17,
+    "total_rth_km2": 19.85,
+    "overall_rth_ratio_pct": 5.77,
+    "uu26_target_pct": 30,
+    "avg_pm25_30d": 72.17,
+    "avg_no2_30d": 64.41,
+    "avg_aqi_30d": 160,
+    "meeting_30pct_count": 1,
+    "critical_priority_count": 12
+  },
+  "ranges": {
+    "pm25": [
+      51.31,
+      83.05
+    ],
+    "no2": [
+      34.84,
+      69.01
+    ],
+    "rth_ratio": [
+      0.01,
+      31.99
+    ]
+  },
+  "correlations": {
+    "rth_vs_pm25_pearson_r": -0.3235,
+    "rth_vs_no2_pearson_r": -0.0816
+  },
+  "mcda_weights": {
+    "pm25": 0.4,
+    "no2": 0.25,
+    "rth_deficit": 0.35
+  },
+  "cities": {
+    "kota_tangerang": {
+      "kecamatan_count": 13,
+      "total_area_km2": 178.31,
+      "rth_area_km2": 12.12,
+      "rth_ratio_pct": 6.8,
+      "avg_pm25_30d": 66.32,
+      "avg_no2_30d": 61.94,
+      "avg_priority_score": 68.2
+    },
+    "tangerang_selatan": {
+      "kecamatan_count": 7,
+      "total_area_km2": 165.86,
+      "rth_area_km2": 7.73,
+      "rth_ratio_pct": 4.66,
+      "avg_pm25_30d": 83.05,
+      "avg_no2_30d": 69.01,
+      "avg_priority_score": 94.5
+    }
+  },
+  "top_priority": [
+    {
+      "rank": 1,
+      "id": "ciledug",
+      "name": "Ciledug",
+      "city": "Kota Tangerang",
+      "priority_score": 100,
+      "priority_tier": "Sangat Tinggi",
+      "pm25_30d": 83.05,
+      "no2_30d": 69.01,
+      "rth_ratio_pct": 0.01
+    },
+    {
+      "rank": 2,
+      "id": "karang-tengah",
+      "name": "Karang Tengah",
+      "city": "Kota Tangerang",
+      "priority_score": 100,
+      "priority_tier": "Sangat Tinggi",
+      "pm25_30d": 83.05,
+      "no2_30d": 69.01,
+      "rth_ratio_pct": 0.04
+    },
+    {
+      "rank": 3,
+      "id": "larangan",
+      "name": "Larangan",
+      "city": "Kota Tangerang",
+      "priority_score": 99.7,
+      "priority_tier": "Sangat Tinggi",
+      "pm25_30d": 83.05,
+      "no2_30d": 69.01,
+      "rth_ratio_pct": 0.3
+    },
+    {
+      "rank": 4,
+      "id": "pinang",
+      "name": "Pinang",
+      "city": "Kota Tangerang",
+      "priority_score": 99.5,
+      "priority_tier": "Sangat Tinggi",
+      "pm25_30d": 83.05,
+      "no2_30d": 69.01,
+      "rth_ratio_pct": 0.45
+    },
+    {
+      "rank": 5,
+      "id": "cibodas",
+      "name": "Cibodas",
+      "city": "Kota Tangerang",
+      "priority_score": 98.8,
+      "priority_tier": "Sangat Tinggi",
+      "pm25_30d": 83.05,
+      "no2_30d": 69.01,
+      "rth_ratio_pct": 1.01
+    }
+  ]
+}

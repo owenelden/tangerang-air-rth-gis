@@ -2,7 +2,7 @@
 
 Website GIS interaktif 2D/3D untuk menganalisis **Kualitas Udara (PM2.5 & NO₂)** terhadap **Ketersediaan Ruang Terbuka Hijau (RTH)** di **Kota Tangerang (13 Kecamatan)** dan **Kota Tangerang Selatan (7 Kecamatan)**.
 
-**Live Demo:** https://wennskie.github.io/tangerang-air-rth-gis/
+**Live Demo:** https://owenelden.github.io/tangerang-air-rth-gis/
 
 ## Kelompok 7
 - **Jodie Obadja** — `2802399021`

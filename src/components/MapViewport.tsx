@@ -910,21 +910,29 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     updateSrc(mapRightRef.current);
   }, [inspection, mapsReady]);
 
+  const updateSplitFromClientX = (clientX: number) => {
+    if (!leftContainerRef.current) return;
+    const rect = leftContainerRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setSplitPct(Math.max(8, Math.min(92, pct)));
+  };
+
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
-      if (!draggingSplitRef.current || !leftContainerRef.current) return;
-      const rect = leftContainerRef.current.getBoundingClientRect();
-      const pct = ((e.clientX - rect.left) / rect.width) * 100;
-      setSplitPct(Math.max(10, Math.min(90, pct)));
+      if (!draggingSplitRef.current) return;
+      updateSplitFromClientX(e.clientX);
     };
     const onUp = () => {
       draggingSplitRef.current = false;
     };
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
   }, []);
 
@@ -992,21 +1000,72 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       {/* Split-Screen Handle & Clean Labels */}
       {splitMode && (
         <>
+          {/* Wide touch-safe vertical drag strip (44px) with pointer capture for smooth mobile dragging */}
           <div
-            className="absolute top-0 bottom-0 z-10 w-[1.5px] bg-zinc-900 shadow-[0_0_0_1px_rgba(255,255,255,0.65)] pointer-events-none"
-            style={{ left: `${splitPct}%` }}
-          />
-          <button
-            type="button"
-            onPointerDown={() => {
-              draggingSplitRef.current = true;
-            }}
+            role="slider"
+            tabIndex={0}
             aria-label="Geser pembatas split-screen"
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-20 w-8 h-8 rounded-full bg-white border border-zinc-300 text-zinc-800 shadow-md flex items-center justify-center cursor-ew-resize hover:bg-zinc-50 transition-colors"
-            style={{ left: `${splitPct}%` }}
+            aria-valuemin={8}
+            aria-valuemax={92}
+            aria-valuenow={Math.round(splitPct)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              draggingSplitRef.current = true;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore if synthetic pointer
+              }
+              updateSplitFromClientX(e.clientX);
+            }}
+            onPointerMove={(e) => {
+              if (!draggingSplitRef.current) return;
+              e.preventDefault();
+              e.stopPropagation();
+              updateSplitFromClientX(e.clientX);
+            }}
+            onPointerUp={(e) => {
+              draggingSplitRef.current = false;
+              try {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onPointerCancel={(e) => {
+              draggingSplitRef.current = false;
+              try {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+              } catch {
+                // ignore
+              }
+            }}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+            }}
+            onTouchMove={(e) => {
+              e.stopPropagation();
+              if (e.touches[0]) {
+                updateSplitFromClientX(e.touches[0].clientX);
+              }
+            }}
+            className="absolute top-0 bottom-0 -translate-x-1/2 z-20 w-11 flex items-center justify-center cursor-ew-resize touch-none select-none"
+            style={{ left: `${splitPct}%`, touchAction: 'none' }}
           >
-            <GripVertical className="w-3.5 h-3.5" />
-          </button>
+            <div className="w-[1.5px] h-full bg-zinc-900 shadow-[0_0_0_1px_rgba(255,255,255,0.65)] pointer-events-none" />
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-white border border-zinc-300 text-zinc-800 shadow-md flex items-center justify-center pointer-events-none ${
+                isMobile ? 'w-10 h-10' : 'w-8 h-8'
+              }`}
+            >
+              <GripVertical className={isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
+            </div>
+          </div>
 
           <div
             className={`absolute z-10 bg-white/95 border border-zinc-200 px-2.5 py-1 rounded-md shadow-sm text-[11px] font-medium text-zinc-800 pointer-events-none whitespace-nowrap ${

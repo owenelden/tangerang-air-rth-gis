@@ -139,11 +139,15 @@ export const MapViewport: React.FC<MapViewportProps> = ({
 }) => {
   const leftContainerRef = useRef<HTMLDivElement | null>(null);
   const rightContainerRef = useRef<HTMLDivElement | null>(null);
+  const rightWrapperRef = useRef<HTMLDivElement | null>(null);
+  const splitHandleRef = useRef<HTMLDivElement | null>(null);
   const mapLeftRef = useRef<maplibregl.Map | null>(null);
   const mapRightRef = useRef<maplibregl.Map | null>(null);
   const [mapsReady, setMapsReady] = useState({ left: false, right: false });
   const [splitPct, setSplitPct] = useState(50);
+  const splitPctRef = useRef(50);
   const draggingSplitRef = useRef(false);
+  const splitRafRef = useRef<number | null>(null);
   const [isGlobe, setIsGlobe] = useState(false);
   const [autoOrbit, setAutoOrbit] = useState(false);
   const [pitchDeg, setPitchDeg] = useState(55);
@@ -910,31 +914,106 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     updateSrc(mapRightRef.current);
   }, [inspection, mapsReady]);
 
+  const applySplitDom = (pct: number) => {
+    const clamped = Math.max(8, Math.min(92, pct));
+    splitPctRef.current = clamped;
+    if (splitRafRef.current !== null) cancelAnimationFrame(splitRafRef.current);
+    splitRafRef.current = requestAnimationFrame(() => {
+      if (rightWrapperRef.current) {
+        rightWrapperRef.current.style.clipPath = `inset(0 0 0 ${clamped}%)`;
+      }
+      if (splitHandleRef.current) {
+        splitHandleRef.current.style.left = `${clamped}%`;
+        splitHandleRef.current.setAttribute('aria-valuenow', String(Math.round(clamped)));
+      }
+      splitRafRef.current = null;
+    });
+  };
+
   const updateSplitFromClientX = (clientX: number) => {
     if (!leftContainerRef.current) return;
     const rect = leftContainerRef.current.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setSplitPct(Math.max(8, Math.min(92, pct)));
+    applySplitDom(((clientX - rect.left) / rect.width) * 100);
   };
 
+  // Native non-passive touch & mouse drag listeners for 60fps zero-rerender mobile Split dragging
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
+    if (!splitMode) return;
+    const handle = splitHandleRef.current;
+    if (!handle) return;
+
+    const setMapsDragPan = (enabled: boolean) => {
+      if (enabled) {
+        mapLeftRef.current?.dragPan.enable();
+        mapRightRef.current?.dragPan.enable();
+      } else {
+        mapLeftRef.current?.dragPan.disable();
+        mapRightRef.current?.dragPan.disable();
+      }
+    };
+
+    const startDrag = (clientX: number) => {
+      draggingSplitRef.current = true;
+      setMapsDragPan(false);
+      updateSplitFromClientX(clientX);
+    };
+
+    const endDrag = () => {
       if (!draggingSplitRef.current) return;
+      draggingSplitRef.current = false;
+      setMapsDragPan(true);
+      setSplitPct(splitPctRef.current);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (!e.touches[0]) return;
+      e.preventDefault();
+      e.stopPropagation();
+      startDrag(e.touches[0].clientX);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!draggingSplitRef.current || !e.touches[0]) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateSplitFromClientX(e.touches[0].clientX);
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      startDrag(e.clientX);
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!draggingSplitRef.current) return;
+      e.preventDefault();
       updateSplitFromClientX(e.clientX);
     };
-    const onUp = () => {
-      draggingSplitRef.current = false;
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+
+    handle.addEventListener('touchstart', onTouchStart, { passive: false });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', endDrag);
+    window.addEventListener('touchcancel', endDrag);
+
+    handle.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', endDrag);
+
     return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      draggingSplitRef.current = false;
+      setMapsDragPan(true);
+      if (splitRafRef.current !== null) cancelAnimationFrame(splitRafRef.current);
+      handle.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', endDrag);
+      window.removeEventListener('touchcancel', endDrag);
+      handle.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', endDrag);
     };
-  }, []);
+  }, [splitMode]);
 
   const legendStats = useMemo(() => {
     const info = getMetricLabel(metric);
@@ -987,11 +1066,12 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         <div ref={leftContainerRef} className="w-full h-full" />
       </div>
 
-      {/* Right Split Map (explicit absolute overlay clipped at splitPct) */}
+      {/* Right Split Map (explicit absolute overlay clipped directly via ref for 60fps mobile drag) */}
       {splitMode && (
         <div
+          ref={rightWrapperRef}
           className="absolute inset-0 w-full h-full"
-          style={{ clipPath: `inset(0 0 0 ${splitPct}%)` }}
+          style={{ clipPath: `inset(0 0 0 ${splitPct}%)`, willChange: 'clip-path' }}
         >
           <div ref={rightContainerRef} className="w-full h-full" />
         </div>
@@ -1000,67 +1080,22 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       {/* Split-Screen Handle & Clean Labels */}
       {splitMode && (
         <>
-          {/* Wide touch-safe vertical drag strip (44px) with pointer capture for smooth mobile dragging */}
+          {/* Wide 48px touch strip with native non-passive touch listeners & zero React re-renders */}
           <div
+            ref={splitHandleRef}
             role="slider"
             tabIndex={0}
             aria-label="Geser pembatas split-screen"
             aria-valuemin={8}
             aria-valuemax={92}
             aria-valuenow={Math.round(splitPct)}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              draggingSplitRef.current = true;
-              try {
-                e.currentTarget.setPointerCapture(e.pointerId);
-              } catch {
-                // ignore if synthetic pointer
-              }
-              updateSplitFromClientX(e.clientX);
-            }}
-            onPointerMove={(e) => {
-              if (!draggingSplitRef.current) return;
-              e.preventDefault();
-              e.stopPropagation();
-              updateSplitFromClientX(e.clientX);
-            }}
-            onPointerUp={(e) => {
-              draggingSplitRef.current = false;
-              try {
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId);
-                }
-              } catch {
-                // ignore
-              }
-            }}
-            onPointerCancel={(e) => {
-              draggingSplitRef.current = false;
-              try {
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                  e.currentTarget.releasePointerCapture(e.pointerId);
-                }
-              } catch {
-                // ignore
-              }
-            }}
-            onTouchStart={(e) => {
-              e.stopPropagation();
-            }}
-            onTouchMove={(e) => {
-              e.stopPropagation();
-              if (e.touches[0]) {
-                updateSplitFromClientX(e.touches[0].clientX);
-              }
-            }}
-            className="absolute top-0 bottom-0 -translate-x-1/2 z-20 w-11 flex items-center justify-center cursor-ew-resize touch-none select-none"
-            style={{ left: `${splitPct}%`, touchAction: 'none' }}
+            className="absolute top-0 bottom-0 -translate-x-1/2 z-30 w-12 flex items-center justify-center cursor-ew-resize touch-none select-none"
+            style={{ left: `${splitPct}%`, touchAction: 'none', willChange: 'left' }}
           >
             <div className="w-[1.5px] h-full bg-zinc-900 shadow-[0_0_0_1px_rgba(255,255,255,0.65)] pointer-events-none" />
             <div
               className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-white border border-zinc-300 text-zinc-800 shadow-md flex items-center justify-center pointer-events-none ${
-                isMobile ? 'w-10 h-10' : 'w-8 h-8'
+                isMobile ? 'w-11 h-11' : 'w-8 h-8'
               }`}
             >
               <GripVertical className={isMobile ? 'w-4 h-4' : 'w-3.5 h-3.5'} />

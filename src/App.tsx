@@ -196,6 +196,32 @@ export function App() {
     }
   };
 
+  const handleSelectKec = (kec: KecamatanFeature | null) => {
+    if (!kec) {
+      setSelectedKecId(null);
+      return;
+    }
+    setSelectedKecId((prev) => {
+      const next = prev === kec.properties.id ? null : kec.properties.id;
+      if (next) {
+        if (isMobile) setLeftOpen(false);
+        setRightOpen(true);
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedKecId(null);
+        setInspectToolActive(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const computedKecData = useMemo(() => {
     if (!rawKecData) return null;
     return recomputeMcda(rawKecData, weights, temporalMode, timelapseIndex, globalBounds);
@@ -270,11 +296,7 @@ export function App() {
         showLabels={showLabels}
         inspectToolActive={inspectToolActive}
         selectedKec={selectedKec}
-        onSelectKec={(kec) => {
-          setSelectedKecId(kec.properties.id);
-          if (isMobile) setLeftOpen(false);
-          setRightOpen(true);
-        }}
+        onSelectKec={handleSelectKec}
         resetSignal={resetSignal}
         leftOpen={leftOpen}
         rightOpen={rightOpen}
@@ -375,6 +397,7 @@ export function App() {
                     label: 'Split',
                     active: splitMode,
                     onClick: () => {
+                      setIs3D(false);
                       setSplitMode((v) => !v);
                       setLeftOpen(false);
                       setRightOpen(false);
@@ -479,7 +502,10 @@ export function App() {
                     id: 'split',
                     label: 'Split',
                     active: splitMode,
-                    onClick: () => setSplitMode((v) => !v),
+                    onClick: () => {
+                      setIs3D(false);
+                      setSplitMode((v) => !v);
+                    },
                   },
                 ] as const
               ).map((mode) => (
@@ -629,7 +655,7 @@ export function App() {
             kecData={computedKecData}
             summary={summary}
             selectedKec={selectedKec}
-            onSelectKec={(kec) => setSelectedKecId(kec.properties.id)}
+            onSelectKec={handleSelectKec}
             temporalMode={temporalMode}
             activeDateLabel={activeDateLabel}
             isMobile={isMobile}

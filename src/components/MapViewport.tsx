@@ -38,7 +38,7 @@ interface MapViewportProps {
   showLabels: boolean;
   inspectToolActive: boolean;
   selectedKec: KecamatanFeature | null;
-  onSelectKec: (kec: KecamatanFeature) => void;
+  onSelectKec: (kec: KecamatanFeature | null) => void;
   resetSignal: number;
   leftOpen: boolean;
   rightOpen: boolean;
@@ -446,12 +446,17 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         return;
       }
 
-      const layers = ['kec-fill', 'kec-3d'].filter((l) => map.getLayer(l));
-      const features = map.queryRenderedFeatures(e.point, { layers });
+      const layers = ['kec-fill', 'kec-3d'].filter((l) => {
+        if (!map.getLayer(l)) return false;
+        return map.getLayoutProperty(l, 'visibility') !== 'none';
+      });
+      const features = layers.length > 0 ? map.queryRenderedFeatures(e.point, { layers }) : [];
       if (features.length > 0) {
         const id = features[0].properties?.id;
         const full = kecDataRef.current.features.find((k) => k.properties.id === id);
         if (full) onSelectKecRef.current(full);
+      } else {
+        onSelectKecRef.current(null);
       }
     });
   };
@@ -513,13 +518,29 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     if (!rightContainerRef.current || !mapLeftRef.current) return;
 
     const mainMap = mapLeftRef.current;
+    // Immediately flatten and exit Globe/Orbit before mounting Split rightMap
+    setAutoOrbit(false);
+    setIsGlobe(false);
+    mainMap.stop();
+    try {
+      mainMap.setProjection({ type: 'mercator' });
+    } catch {
+      // ignore if style still initializing
+    }
+    mainMap.jumpTo({ pitch: 0, bearing: 0 });
+    mainMap.dragRotate.disable();
+    mainMap.touchPitch.disable();
+
     const rightMap = new maplibregl.Map({
       container: rightContainerRef.current,
       style: buildBaseStyle(basemap),
       center: mainMap.getCenter(),
       zoom: mainMap.getZoom(),
       pitch: 0,
-      bearing: mainMap.getBearing(),
+      bearing: 0,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
     });
 
     rightMap.on('load', () => {
@@ -536,8 +557,8 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       rightMap.jumpTo({
         center: mainMap.getCenter(),
         zoom: mainMap.getZoom(),
-        bearing: mainMap.getBearing(),
-        pitch: mainMap.getPitch(),
+        bearing: 0,
+        pitch: 0,
       });
       syncing = false;
     };
@@ -547,8 +568,8 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       mainMap.jumpTo({
         center: rightMap.getCenter(),
         zoom: rightMap.getZoom(),
-        bearing: rightMap.getBearing(),
-        pitch: rightMap.getPitch(),
+        bearing: 0,
+        pitch: 0,
       });
       syncing = false;
     };
@@ -560,6 +581,8 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     return () => {
       mainMap.off('move', syncToRight);
       rightMap.off('move', syncToLeft);
+      mainMap.dragRotate.enable();
+      mainMap.touchPitch.enable();
       rightMap.remove();
       mapRightRef.current = null;
       setMapsReady((prev) => ({ ...prev, right: false }));
@@ -570,7 +593,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   useEffect(() => {
     const isLight = basemap === 'light';
     const updateBasemap = (map: maplibregl.Map | null) => {
-      if (!map || !map.isStyleLoaded()) return;
+      if (!map || !map.getSource('basemap')) return;
       const src = map.getSource('basemap') as maplibregl.RasterTileSource | undefined;
       if (src && typeof src.setTiles === 'function') {
         src.setTiles(getBasemapTiles(basemap));
@@ -595,7 +618,9 @@ export const MapViewport: React.FC<MapViewportProps> = ({
 
   useEffect(() => {
     const applyToMap = (map: maplibregl.Map | null, role: 'main' | 'right') => {
-      if (!map || !map.isStyleLoaded()) return;
+      // Check layer/source existence rather than map.isStyleLoaded() so mode switches
+      // (3D -> Split, Globe -> Mercator) are never skipped while tiles are fetching
+      if (!map || !map.getSource('kecamatan')) return;
 
       const kecSrc = map.getSource('kecamatan') as maplibregl.GeoJSONSource | undefined;
       if (kecSrc) kecSrc.setData(kecData);
@@ -632,17 +657,16 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       }
 
       if (map.getLayer('kec-3d')) {
-        map.setLayoutProperty(
-          'kec-3d',
-          'visibility',
-          showChoropleth && activeIs3D ? 'visible' : 'none'
-        );
-        map.setPaintProperty('kec-3d', 'fill-extrusion-color', colorExpr);
-        map.setPaintProperty(
-          'kec-3d',
-          'fill-extrusion-height',
-          getExtrusionHeightExpr(effectiveMetric, temporalMode, kecData, globalBounds)
-        );
+        const show3DHere = role === 'main' && showChoropleth && activeIs3D;
+        map.setLayoutProperty('kec-3d', 'visibility', show3DHere ? 'visible' : 'none');
+        if (show3DHere) {
+          map.setPaintProperty('kec-3d', 'fill-extrusion-color', colorExpr);
+          map.setPaintProperty(
+            'kec-3d',
+            'fill-extrusion-height',
+            getExtrusionHeightExpr(effectiveMetric, temporalMode, kecData, globalBounds)
+          );
+        }
       }
 
       if (map.getLayer('idw-raster-layer')) {
@@ -698,26 +722,61 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   useEffect(() => {
     const map = mapLeftRef.current;
     if (!map) return;
+    map.stop();
     if (is3D && !splitMode) {
-      map.easeTo({ pitch: 56, bearing: -18, duration: 700 });
+      setPitchDeg(56);
+      map.easeTo({ pitch: 56, bearing: -18, duration: 650 });
     } else {
       setAutoOrbit(false);
       setIsGlobe(false);
-      map.easeTo({ pitch: 0, bearing: 0, duration: 550 });
+      setPitchDeg(0);
+      try {
+        map.setProjection({ type: 'mercator' });
+      } catch {
+        // ignore if style not yet ready
+      }
+      if (splitMode) {
+        map.jumpTo({ pitch: 0, bearing: 0 });
+      } else {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+      }
     }
   }, [is3D, splitMode]);
 
   // Native MapLibre v5 3D Globe projection toggle (Google Earth / GeoLibre style)
   useEffect(() => {
     const map = mapLeftRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !mapsReady.left) return;
     const useGlobe = is3D && !splitMode && isGlobe;
+    let rafId: number | null = null;
+    let cancelled = false;
+    map.stop();
     try {
       map.setProjection({ type: useGlobe ? 'globe' : 'mercator' });
+      // Re-sync 3D extrusion & repaint cleanly after projection switch to avoid WebGL depth glitch
+      if (map.getLayer('kec-3d') && is3D && !splitMode && showChoropleth) {
+        map.setLayoutProperty('kec-3d', 'visibility', 'none');
+        rafId = requestAnimationFrame(() => {
+          if (cancelled || !mapLeftRef.current) return;
+          if (mapLeftRef.current.getLayer('kec-3d')) {
+            mapLeftRef.current.setLayoutProperty('kec-3d', 'visibility', 'visible');
+            mapLeftRef.current.triggerRepaint();
+          }
+        });
+      } else {
+        if (map.getLayer('kec-3d')) {
+          map.setLayoutProperty('kec-3d', 'visibility', 'none');
+        }
+        map.triggerRepaint();
+      }
     } catch {
       // Fallback if style not ready
     }
-  }, [isGlobe, is3D, splitMode, mapsReady]);
+    return () => {
+      cancelled = true;
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [isGlobe, is3D, splitMode, showChoropleth, mapsReady.left]);
 
   // Smooth 360-degree camera orbit animation for 3D presentation mode
   useEffect(() => {
@@ -763,23 +822,26 @@ export const MapViewport: React.FC<MapViewportProps> = ({
   };
 
   const handleToggleGlobe = () => {
+    setAutoOrbit(false);
     const next = !isGlobe;
     setIsGlobe(next);
     const map = mapLeftRef.current;
     if (!map) return;
+    map.stop();
     if (next) {
-      // Slightly pull back so the 3D globe curvature is immediately appreciable, or stay interactive
       map.easeTo({
         pitch: Math.max(map.getPitch(), 45),
         zoom: Math.min(map.getZoom(), 9.2),
-        duration: 900,
+        duration: 750,
       });
     } else {
+      setPitchDeg(56);
       map.easeTo({
-        center: DEFAULT_CENTER,
-        zoom: DEFAULT_ZOOM,
+        center: isMobile ? MOBILE_CENTER : DEFAULT_CENTER,
+        zoom: isMobile ? MOBILE_ZOOM : DEFAULT_ZOOM,
         pitch: 56,
-        duration: 800,
+        bearing: -18,
+        duration: 700,
       });
     }
   };
@@ -835,7 +897,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       : { type: 'FeatureCollection', features: [] };
 
     const updateSrc = (map: maplibregl.Map | null) => {
-      if (!map || !map.isStyleLoaded()) return;
+      if (!map || !map.getSource('proximity-overlay')) return;
       const src = map.getSource('proximity-overlay') as maplibregl.GeoJSONSource | undefined;
       if (src) src.setData(fc);
     };

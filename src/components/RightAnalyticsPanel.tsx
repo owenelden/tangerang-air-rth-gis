@@ -27,7 +27,7 @@ interface RightAnalyticsPanelProps {
   kecData: KecamatanCollection;
   summary: AnalysisSummary;
   selectedKec: KecamatanFeature | null;
-  onSelectKec: (kec: KecamatanFeature) => void;
+  onSelectKec: (kec: KecamatanFeature | null) => void;
   temporalMode: TemporalMode;
   activeDateLabel?: string | null;
   isMobile?: boolean;
@@ -403,16 +403,30 @@ export const RightAnalyticsPanel: React.FC<RightAnalyticsPanelProps> = ({
                             Kecamatan {p.name}
                           </h3>
                         </div>
-                        <span
-                          className="text-[10px] font-mono font-medium px-2 py-0.5 rounded border shrink-0"
-                          style={{
-                            color: tierColor,
-                            borderColor: `${tierColor}55`,
-                            backgroundColor: `${tierColor}10`,
-                          }}
-                        >
-                          #{p.priority_rank} · {p.priority_tier}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className="text-[10px] font-mono font-medium px-2 py-0.5 rounded border"
+                            style={{
+                              color: tierColor,
+                              borderColor: `${tierColor}55`,
+                              backgroundColor: `${tierColor}10`,
+                            }}
+                          >
+                            #{p.priority_rank} · {p.priority_tier}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectKec(null);
+                              setActiveTab('overview');
+                            }}
+                            title="Batal pilih kecamatan"
+                            aria-label="Batal pilih kecamatan"
+                            className="p-1 rounded text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-zinc-100">

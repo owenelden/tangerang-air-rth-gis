@@ -471,7 +471,7 @@ export function App() {
                 </h1>
                 <span className="text-[10px] font-mono text-zinc-400">GIS</span>
               </div>
-              <span className="h-3.5 w-px bg-zinc-200 hidden sm:inline-block" />
+              <span className="h-3.5 w-px bg-zinc-200 hidden xl:inline-block" />
               <span className="text-[11px] text-zinc-500 hidden xl:inline">
                 Kota Tangerang & Tangsel
               </span>

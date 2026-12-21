@@ -76,8 +76,8 @@ export const TimeLapseBar: React.FC<TimeLapseBarProps> = ({
             ? 'left-2.5 right-2.5 bottom-20'
             : 'left-2.5 right-2.5 bottom-7'
           : elevatedAbove3DBar
-          ? 'w-[354px] bottom-20'
-          : 'w-[354px] bottom-7'
+          ? 'w-[396px] bottom-20'
+          : 'w-[396px] bottom-7'
       }`}
       style={isMobile ? undefined : { left: leftOffsetPx }}
     >
@@ -132,7 +132,7 @@ export const TimeLapseBar: React.FC<TimeLapseBarProps> = ({
           <div className="text-xs font-semibold font-mono text-zinc-950 leading-tight">
             {formatIndoDate(curDate)}
           </div>
-          <div className="text-[10px] font-mono text-zinc-500">
+          <div className="text-[10px] font-mono text-zinc-500 whitespace-nowrap">
             PM2.5 {curPm25.toFixed(1)} · NO₂ {curNo2.toFixed(1)} µg/m³
           </div>
         </div>

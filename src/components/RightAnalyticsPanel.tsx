@@ -54,6 +54,8 @@ export const RightAnalyticsPanel: React.FC<RightAnalyticsPanelProps> = ({
   React.useEffect(() => {
     if (selectedKec) {
       setActiveTab('detail');
+    } else if (activeTab === 'detail') {
+      setActiveTab('overview');
     }
   }, [selectedKec?.properties.id]);
 
@@ -600,20 +602,28 @@ export const RightAnalyticsPanel: React.FC<RightAnalyticsPanelProps> = ({
                       </div>
                       {p.top_rth && p.top_rth.length > 0 ? (
                         <ul className="divide-y divide-zinc-100 border-t border-zinc-200">
-                          {p.top_rth.map((r, i) => (
-                            <li
-                              key={`${r.name}-${i}`}
-                              className="flex items-baseline justify-between py-1.5 text-xs"
-                            >
-                              <div className="min-w-0 pr-2">
-                                <div className="text-zinc-900 font-medium truncate">{r.name}</div>
-                                <div className="text-[10px] text-zinc-400">{r.category}</div>
-                              </div>
-                              <span className="font-mono text-[11px] text-zinc-700 shrink-0">
-                                {r.area_ha.toFixed(1)} Ha
-                              </span>
-                            </li>
-                          ))}
+                          {p.top_rth.map((r, i) => {
+                            const cleanName =
+                              r.name && r.name.replace(/['"`\s]/g, '').length >= 2
+                                ? r.name
+                                : 'Ruang Terbuka Hijau';
+                            return (
+                              <li
+                                key={`${r.name}-${i}`}
+                                className="flex items-baseline justify-between py-1.5 text-xs"
+                              >
+                                <div className="min-w-0 pr-2">
+                                  <div className="text-zinc-900 font-medium truncate">
+                                    {cleanName}
+                                  </div>
+                                  <div className="text-[10px] text-zinc-400">{r.category}</div>
+                                </div>
+                                <span className="font-mono text-[11px] text-zinc-700 shrink-0">
+                                  {r.area_ha < 0.1 ? '< 0.1 Ha' : `${r.area_ha.toFixed(1)} Ha`}
+                                </span>
+                              </li>
+                            );
+                          })}
                         </ul>
                       ) : (
                         <p className="text-[11px] text-zinc-500">

@@ -46,8 +46,8 @@ interface MapViewportProps {
   isMobile: boolean;
 }
 
-const DEFAULT_CENTER: [number, number] = [106.688, -6.228];
-const DEFAULT_ZOOM = 10.95;
+const DEFAULT_CENTER: [number, number] = [106.678, -6.242];
+const DEFAULT_ZOOM = 10.55;
 const MOBILE_CENTER: [number, number] = [106.665, -6.228];
 const MOBILE_ZOOM = 10.3;
 
@@ -630,7 +630,9 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         idwSrc.updateImage({ url: idwDataUrl, coordinates: imageCoords });
       }
 
-      const activeIs3D = is3D && !splitMode;
+      // In Globe projection, drape crisp flat choropleth on the 3D sphere instead of fill-extrusion
+      // to avoid MapLibre v5 WebGL extrusion clipping/glitches across GPUs
+      const activeIs3D = is3D && !splitMode && !isGlobe;
       const effectiveMetric: MetricKey =
         splitMode && role === 'main'
           ? metric === 'no2'
@@ -652,7 +654,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         map.setPaintProperty(
           'kec-fill',
           'fill-opacity',
-          role === 'main' && (showIdwRaster || splitMode) ? 0.28 : 0.56
+          isGlobe ? 0.72 : role === 'main' && (showIdwRaster || splitMode) ? 0.28 : 0.56
         );
       }
 
@@ -671,7 +673,11 @@ export const MapViewport: React.FC<MapViewportProps> = ({
 
       if (map.getLayer('idw-raster-layer')) {
         const showRasterHere =
-          role === 'right' ? false : splitMode ? true : showIdwRaster && !activeIs3D;
+          role === 'right'
+            ? false
+            : splitMode
+            ? true
+            : showIdwRaster && !activeIs3D && !isGlobe;
         map.setLayoutProperty(
           'idw-raster-layer',
           'visibility',
@@ -696,7 +702,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       }
 
       if (map.getLayer('kec-selected')) {
-        map.setFilter('kec-selected', ['==', ['get', 'id'], selectedKec?.properties.id ?? '']);
+        map.setFilter('kec-selected', ['==', ['get', 'id'], selectedKec?.properties.id ?? '__none__']);
       }
     };
 
@@ -708,6 +714,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     imageCoords,
     metric,
     is3D,
+    isGlobe,
     splitMode,
     temporalMode,
     showChoropleth,
@@ -725,7 +732,13 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     map.stop();
     if (is3D && !splitMode) {
       setPitchDeg(56);
-      map.easeTo({ pitch: 56, bearing: -18, duration: 650 });
+      map.easeTo({
+        center: isMobile ? MOBILE_CENTER : DEFAULT_CENTER,
+        zoom: isMobile ? MOBILE_ZOOM : DEFAULT_ZOOM,
+        pitch: 56,
+        bearing: -18,
+        duration: 650,
+      });
     } else {
       setAutoOrbit(false);
       setIsGlobe(false);
@@ -738,45 +751,29 @@ export const MapViewport: React.FC<MapViewportProps> = ({
       if (splitMode) {
         map.jumpTo({ pitch: 0, bearing: 0 });
       } else {
-        map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+        map.easeTo({
+          center: isMobile ? MOBILE_CENTER : DEFAULT_CENTER,
+          zoom: isMobile ? MOBILE_ZOOM : DEFAULT_ZOOM,
+          pitch: 0,
+          bearing: 0,
+          duration: 500,
+        });
       }
     }
   }, [is3D, splitMode]);
 
-  // Native MapLibre v5 3D Globe projection toggle (Google Earth / GeoLibre style)
+  // Native MapLibre v5 3D Globe projection toggle (cleanly separated from camera handler)
   useEffect(() => {
     const map = mapLeftRef.current;
     if (!map || !mapsReady.left) return;
     const useGlobe = is3D && !splitMode && isGlobe;
-    let rafId: number | null = null;
-    let cancelled = false;
-    map.stop();
     try {
       map.setProjection({ type: useGlobe ? 'globe' : 'mercator' });
-      // Re-sync 3D extrusion & repaint cleanly after projection switch to avoid WebGL depth glitch
-      if (map.getLayer('kec-3d') && is3D && !splitMode && showChoropleth) {
-        map.setLayoutProperty('kec-3d', 'visibility', 'none');
-        rafId = requestAnimationFrame(() => {
-          if (cancelled || !mapLeftRef.current) return;
-          if (mapLeftRef.current.getLayer('kec-3d')) {
-            mapLeftRef.current.setLayoutProperty('kec-3d', 'visibility', 'visible');
-            mapLeftRef.current.triggerRepaint();
-          }
-        });
-      } else {
-        if (map.getLayer('kec-3d')) {
-          map.setLayoutProperty('kec-3d', 'visibility', 'none');
-        }
-        map.triggerRepaint();
-      }
+      map.triggerRepaint();
     } catch {
       // Fallback if style not ready
     }
-    return () => {
-      cancelled = true;
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, [isGlobe, is3D, splitMode, showChoropleth, mapsReady.left]);
+  }, [isGlobe, is3D, splitMode, mapsReady.left]);
 
   // Smooth 360-degree camera orbit animation for 3D presentation mode
   useEffect(() => {
@@ -828,11 +825,19 @@ export const MapViewport: React.FC<MapViewportProps> = ({
     const map = mapLeftRef.current;
     if (!map) return;
     map.stop();
+    try {
+      map.setProjection({ type: next ? 'globe' : 'mercator' });
+    } catch {
+      // ignore if style not ready
+    }
     if (next) {
+      setPitchDeg(26);
       map.easeTo({
-        pitch: Math.max(map.getPitch(), 45),
-        zoom: Math.min(map.getZoom(), 9.2),
-        duration: 750,
+        center: [106.68, -6.24],
+        zoom: isMobile ? 3.2 : 4.2,
+        pitch: 26,
+        bearing: 0,
+        duration: 900,
       });
     } else {
       setPitchDeg(56);
@@ -841,7 +846,7 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         zoom: isMobile ? MOBILE_ZOOM : DEFAULT_ZOOM,
         pitch: 56,
         bearing: -18,
-        duration: 700,
+        duration: 850,
       });
     }
   };
@@ -1192,31 +1197,77 @@ export const MapViewport: React.FC<MapViewportProps> = ({
         </div>
       )}
 
-      {/* Compact Cartographic Legend (auto-hidden on mobile when drawers/bars occupy bottom edge) */}
+      {/* Compact Cartographic Legend (auto-adapts for Split Mode & hides cleanly on mobile) */}
       {(!isMobile || (!leftOpen && !rightOpen && !is3D && temporalMode !== 'timelapse')) && (
         <div
-          className={`absolute bottom-7 z-10 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg px-3 py-2 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-all ${
-            isMobile ? 'left-2.5 w-[188px]' : 'w-[204px]'
+          className={`absolute z-10 bg-white/95 backdrop-blur-md border border-zinc-200/90 rounded-lg px-3 py-2 shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-all ${
+            isMobile
+              ? 'bottom-7 left-2.5 w-[188px]'
+              : temporalMode === 'timelapse'
+              ? 'bottom-[120px] xl:bottom-7 w-[214px]'
+              : 'bottom-7 w-[214px]'
           }`}
           style={isMobile ? undefined : { right: rightOpen ? 360 : 16 }}
         >
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <span className="text-[11px] font-medium text-zinc-800 truncate">{legendStats.title}</span>
-            {is3D && !splitMode && (
-              <span className="text-[9px] font-mono text-zinc-500 uppercase">3D</span>
-            )}
-          </div>
-          <div className="h-2 w-full rounded-sm" style={{ background: legendStats.gradient }} />
-          <div className="flex justify-between text-[10px] font-mono text-zinc-500 mt-1">
-            <span>{legendStats.min}</span>
-            <span>{legendStats.mid}</span>
-            <span>{legendStats.max}</span>
-          </div>
-          {showRthLayer && (
-            <div className="mt-1.5 pt-1.5 border-t border-zinc-100 flex items-center gap-2 text-[10px] text-zinc-600">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 inline-block shrink-0" />
-              Poligon RTH OSM
+          {splitMode ? (
+            <div className="space-y-2">
+              <div>
+                <div className="text-[10.5px] font-medium text-zinc-800 mb-1">
+                  Kiri: {metric === 'no2' ? 'NO₂ (IDW)' : 'PM2.5 (IDW)'}
+                </div>
+                <div
+                  className="h-1.5 w-full rounded-sm"
+                  style={{
+                    background:
+                      metric === 'no2'
+                        ? 'linear-gradient(to right, #1d4ed8, #06b6d4, #eab308, #f97316, #b91c1c)'
+                        : 'linear-gradient(to right, #10b981, #84cc16, #eab308, #f97316, #b91c1c)',
+                  }}
+                />
+                <div className="flex justify-between text-[9.5px] font-mono text-zinc-500 mt-0.5">
+                  <span>Rendah</span>
+                  <span>Tinggi (µg/m³)</span>
+                </div>
+              </div>
+              <div className="pt-1.5 border-t border-zinc-100">
+                <div className="text-[10.5px] font-medium text-zinc-800 mb-1">Kanan: Rasio RTH (%)</div>
+                <div
+                  className="h-1.5 w-full rounded-sm"
+                  style={{
+                    background:
+                      'linear-gradient(to right, #7f1d1d, #dc2626, #f59e0b, #84cc16, #22c55e, #059669)',
+                  }}
+                />
+                <div className="flex justify-between text-[9.5px] font-mono text-zinc-500 mt-0.5">
+                  <span>0%</span>
+                  <span>12%</span>
+                  <span>30%+</span>
+                </div>
+              </div>
             </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-[11px] font-medium text-zinc-800 truncate">{legendStats.title}</span>
+                {is3D && !splitMode && (
+                  <span className="text-[9px] font-mono text-zinc-500 uppercase">
+                    {isGlobe ? 'GLOBE' : '3D'}
+                  </span>
+                )}
+              </div>
+              <div className="h-2 w-full rounded-sm" style={{ background: legendStats.gradient }} />
+              <div className="flex justify-between text-[10px] font-mono text-zinc-500 mt-1">
+                <span>{legendStats.min}</span>
+                <span>{legendStats.mid}</span>
+                <span>{legendStats.max}</span>
+              </div>
+              {showRthLayer && (
+                <div className="mt-1.5 pt-1.5 border-t border-zinc-100 flex items-center gap-2 text-[10px] text-zinc-600">
+                  <span className="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 inline-block shrink-0" />
+                  Poligon RTH OSM
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
